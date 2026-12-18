@@ -1,6 +1,7 @@
--- AimHub Stealth Edition for Counter Blox / CS-like games
--- UI: Rayfield
--- Features: Aimbot, Silent Aim (remote hook), ESP, FOV, Tracers, Stealth Mode, Anti-Detection
+--[[
+    AimHub | Stealth Edition v2 (Lag Fix + FOV Circle)
+    Project: AimHub / File: aimhub.lua
+]]
 
 local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 
@@ -9,34 +10,26 @@ _G.Aimbot = true
 _G.SilentAim = false
 _G.StealthMode = false
 _G.ESP = true
-_G.FOV = 90
-_G.Smoothness = 0.2
+_G.FOV = 120
+_G.Smoothness = 0.25
 _G.AimPart = "Head"
-_G.ShowFOV = false
-_G.Tracers = false
-_G.ESPBox = true
-_G.ESPName = false
-_G.ESPDistance = true
-_G.ESPHealth = true
+_G.ShowFOV = true
 _G.ESPBoxThickness = 1
 _G.ESPEnemyColor = Color3.new(1, 0, 0)
 _G.ESPFriendlyColor = Color3.new(0, 1, 0)
-_G.SkinChanger = false
-_G.SkinID = 0
 _G.Noclip = false
 _G.WalkSpeed = 16
 _G.JumpPower = 50
 
--- ========== ЗАЩИТА ОКРУЖЕНИЯ (ANTI-DETECTION) ==========
--- Блокируем попытки античита сканировать наши объекты через __namecall
+-- ========== ЗАЩИТА (лёгкая) ==========
 local OldNamecall
 OldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
     local method = getnamecallmethod()
-    local args = {...}
-    -- Если античит пытается найти наши GUI-объекты — возвращаем nil
-    if not checkcaller() then
-        if method == "FindFirstChild" or method == "FindFirstChildWhichIsA" then
-            if args[1] == "AimHub_UI" or args[1] == "Rayfield" then
+    if method == "FindFirstChild" or method == "FindFirstChildWhichIsA" then
+        if not checkcaller() then
+            local args = {...}
+            local name = args[1]
+            if name == "AimHub_UI" or name == "Rayfield" then
                 return nil
             end
         end
@@ -44,48 +37,33 @@ OldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
     return OldNamecall(self, ...)
 end)
 
--- Защищаем сам ScreenGui от обнаружения
 local function protectGUI(gui)
     if syn and syn.protect_gui then
         syn.protect_gui(gui)
     elseif gethui then
         gui.Parent = gethui()
-    else
-        gui.Parent = game:GetService("CoreGui")
     end
 end
 
--- ========== СОЗДАНИЕ ОКНА ==========
+-- ========== ОКНО ==========
 local Window = Rayfield:CreateWindow({
     Name = "AimHub | Stealth Edition",
     LoadingTitle = "Loading AimHub...",
-    LoadingSubtitle = "by KeyHub",
-    ConfigurationSaving = {
-        Enabled = true,
-        FolderName = "AimHub",
-        FileName = "AimHub_Config"
-    },
-    Discord = {
-        Enabled = false,
-        Invite = "noinvitelink",
-        RememberJoins = true
-    },
+    LoadingSubtitle = "project: AimHub / file: aimhub.lua",
+    ConfigurationSaving = { Enabled = true, FolderName = "AimHub", FileName = "aimhub_config" },
     KeySystem = false
 })
 
--- Защищаем GUI Rayfield (если возможно)
-local success, gui = pcall(function()
-    return game:GetService("CoreGui"):FindFirstChild("Rayfield")
+pcall(function()
+    local g = game:GetService("CoreGui"):FindFirstChild("Rayfield")
+    if g then protectGUI(g) end
 end)
-if success and gui then
-    protectGUI(gui)
-end
 
--- ========== ВКЛАДКА COMBAT ==========
+-- ========== ВКЛАДКИ ==========
 local CombatTab = Window:CreateTab("Combat", 4483362458)
 
 CombatTab:CreateToggle({
-    Name = "Aimbot (Camera)",
+    Name = "Aimbot",
     CurrentValue = true,
     Flag = "AimbotToggle",
     Callback = function(v) _G.Aimbot = v end
@@ -99,20 +77,15 @@ CombatTab:CreateToggle({
 })
 
 CombatTab:CreateSlider({
-    Name = "FOV",
-    Range = {10, 500},
-    Increment = 10,
-    CurrentValue = 90,
-    Suffix = "px",
+    Name = "FOV Radius",
+    Range = {30, 600}, Increment = 10, CurrentValue = 120, Suffix = "px",
     Flag = "FOVSlider",
     Callback = function(v) _G.FOV = v end
 })
 
 CombatTab:CreateSlider({
     Name = "Smoothness",
-    Range = {0.05, 0.5},
-    Increment = 0.05,
-    CurrentValue = 0.2,
+    Range = {0.05, 0.5}, Increment = 0.05, CurrentValue = 0.25,
     Flag = "SmoothSlider",
     Callback = function(v) _G.Smoothness = v end
 })
@@ -127,19 +100,11 @@ CombatTab:CreateDropdown({
 
 CombatTab:CreateToggle({
     Name = "Show FOV Circle",
-    CurrentValue = false,
+    CurrentValue = true,
     Flag = "ShowFOVToggle",
     Callback = function(v) _G.ShowFOV = v end
 })
 
-CombatTab:CreateToggle({
-    Name = "Tracers",
-    CurrentValue = false,
-    Flag = "TracersToggle",
-    Callback = function(v) _G.Tracers = v end
-})
-
--- ========== ВКЛАДКА ESP ==========
 local ESPTab = Window:CreateTab("ESP Settings", 4483362458)
 
 ESPTab:CreateToggle({
@@ -149,39 +114,9 @@ ESPTab:CreateToggle({
     Callback = function(v) _G.ESP = v end
 })
 
-ESPTab:CreateToggle({
-    Name = "Show Box",
-    CurrentValue = true,
-    Flag = "ESPBoxToggle",
-    Callback = function(v) _G.ESPBox = v end
-})
-
-ESPTab:CreateToggle({
-    Name = "Show Name",
-    CurrentValue = false,
-    Flag = "ESPNameToggle",
-    Callback = function(v) _G.ESPName = v end
-})
-
-ESPTab:CreateToggle({
-    Name = "Show Distance",
-    CurrentValue = true,
-    Flag = "ESPDistanceToggle",
-    Callback = function(v) _G.ESPDistance = v end
-})
-
-ESPTab:CreateToggle({
-    Name = "Show Health",
-    CurrentValue = true,
-    Flag = "ESPHealthToggle",
-    Callback = function(v) _G.ESPHealth = v end
-})
-
 ESPTab:CreateSlider({
     Name = "Box Thickness",
-    Range = {1, 5},
-    Increment = 1,
-    CurrentValue = 1,
+    Range = {1, 5}, Increment = 1, CurrentValue = 1,
     Flag = "ESPThicknessSlider",
     Callback = function(v) _G.ESPBoxThickness = v end
 })
@@ -200,222 +135,213 @@ ESPTab:CreateColorPicker({
     Callback = function(v) _G.ESPFriendlyColor = v end
 })
 
--- ========== ВКЛАДКА STEALTH / MISC ==========
 local StealthTab = Window:CreateTab("Stealth & Misc", 4483362458)
 
 StealthTab:CreateSection("Anti-Detection")
-
 StealthTab:CreateToggle({
-    Name = "Stealth Mode (обфускация + задержки)",
+    Name = "Stealth Mode",
     CurrentValue = false,
     Flag = "StealthToggle",
     Callback = function(v) _G.StealthMode = v end
 })
 
 StealthTab:CreateSection("Movement")
-
 StealthTab:CreateToggle({
     Name = "Noclip",
     CurrentValue = false,
     Flag = "NoclipToggle",
     Callback = function(v) _G.Noclip = v end
 })
-
 StealthTab:CreateSlider({
     Name = "WalkSpeed",
-    Range = {16, 500},
-    Increment = 1,
-    CurrentValue = 16,
-    Suffix = "Speed",
+    Range = {16, 500}, Increment = 1, CurrentValue = 16, Suffix = "Speed",
     Flag = "SpeedSlider",
     Callback = function(v) _G.WalkSpeed = v end
 })
-
 StealthTab:CreateSlider({
     Name = "JumpPower",
-    Range = {50, 500},
-    Increment = 1,
-    CurrentValue = 50,
-    Suffix = "Power",
+    Range = {50, 500}, Increment = 1, CurrentValue = 50, Suffix = "Power",
     Flag = "JumpSlider",
     Callback = function(v) _G.JumpPower = v end
 })
 
--- ========== ЛОГИКА ФУНКЦИЙ ==========
-
+-- ========== СЕРВИСЫ ==========
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
-local UserInputService = game:GetService("UserInputService")
 local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
--- FOV Circle
-local fovCircle = Drawing.new("Circle")
-fovCircle.Visible = false
-fovCircle.Thickness = 1.5
-fovCircle.Radius = _G.FOV
-fovCircle.Transparency = 1
-fovCircle.Color = Color3.fromRGB(200, 200, 200)
-
--- ========== SILENT AIM (ПЕРЕХВАТ РЕМОУТОВ) ==========
--- Вместо изменения Camera.CFrame перехватываем ремоут-вызовы стрельбы
--- и подменяем направление на цель. Это обходит античиты, которые
--- отслеживают резкие движения камеры[reference:5].
-local function setupSilentAimHook()
-    -- Хук для __namecall (перехват вызовов RemoteEvent:FireServer)
-    local oldNamecall
-    oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
-        local method = getnamecallmethod()
-        local args = {...}
-        if not checkcaller() and _G.SilentAim then
-            -- Если это вызов FireServer и похоже на стрельбу
-            if method == "FireServer" and self:IsA("RemoteEvent") then
-                -- Проверяем, что в аргументах есть направление или позиция
-                -- (зависит от игры; здесь — эвристика)
-                local target = GetClosestPlayer()
-                if target and target.Character then
-                    local aimPart = target.Character:FindFirstChild(_G.AimPart)
-                    if aimPart then
-                        -- Подменяем аргументы: если есть Vector3 — заменяем на направление к цели
-                        for i, arg in ipairs(args) do
-                            if typeof(arg) == "Vector3" then
-                                args[i] = (aimPart.Position - Camera.CFrame.Position).Unit * arg.Magnitude
-                            end
-                        end
-                    end
-                end
-            end
-        end
-        return oldNamecall(self, ...)
+-- ========== FOV CIRCLE ==========
+-- Всегда рисуется в центре экрана (совпадает с прицелом в FPS-играх).
+-- Если Drawing недоступен — создаём резервный вариант через ScreenGui.
+local fovCircle = nil
+if Drawing and Drawing.new then
+    local ok, circle = pcall(function()
+        return Drawing.new("Circle")
     end)
+    if ok and circle then
+        fovCircle = circle
+        fovCircle.Visible = true
+        fovCircle.Thickness = 2
+        fovCircle.Radius = _G.FOV
+        fovCircle.Transparency = 1
+        fovCircle.Color = Color3.fromRGB(200, 200, 255)
+        fovCircle.Filled = false
+        fovCircle.NumSides = 64
+    end
 end
 
--- ========== AIMBOT (КАМЕРА) ==========
--- Если Silent Aim выключен, используем камеру, но с плавным Lerp
--- и (в Stealth Mode) с рандомной задержкой, чтобы избежать детекта
--- по резким движениям.
-local lastAimTime = 0
+-- Резервный FOV через ScreenGui, если Drawing не сработал
+local fovGui, fovFrame
+if not fovCircle then
+    fovGui = Instance.new("ScreenGui")
+    fovGui.Name = "AimHubFOV"
+    fovGui.ResetOnSpawn = false
+    if gethui then fovGui.Parent = gethui() else fovGui.Parent = game:GetService("CoreGui") end
+
+    fovFrame = Instance.new("ImageLabel")
+    fovFrame.BackgroundTransparency = 1
+    fovFrame.Image = "rbxassetid://3570695787" -- круг
+    fovFrame.ImageColor3 = Color3.fromRGB(200, 200, 255)
+    fovFrame.ImageTransparency = 0
+    fovFrame.AnchorPoint = Vector2.new(0.5, 0.5)
+    fovFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
+    fovFrame.Size = UDim2.new(0, _G.FOV * 2, 0, _G.FOV * 2)
+    fovFrame.Parent = fovGui
+end
+
+local function GetScreenCenter()
+    return Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+end
+
 RunService.RenderStepped:Connect(function()
-    if _G.ShowFOV then
-        fovCircle.Visible = true
+    if fovCircle then
+        fovCircle.Visible = _G.ShowFOV
         fovCircle.Radius = _G.FOV
-        fovCircle.Position = UserInputService:GetMouseLocation()
-    else
-        fovCircle.Visible = false
-    end
-
-    if not (_G.Aimbot or _G.SilentAim) then return end
-
-    -- В Stealth Mode добавляем случайную задержку между обновлениями
-    if _G.StealthMode then
-        local now = tick()
-        if now - lastAimTime < 0.03 + math.random() * 0.05 then
-            return
-        end
-        lastAimTime = now
-    end
-
-    local target = GetClosestPlayer()
-    if not target or not target.Character then return end
-
-    local aimPart = target.Character:FindFirstChild(_G.AimPart)
-    if not aimPart then return end
-
-    if _G.SilentAim then
-        -- Silent Aim обрабатывается хуком выше; камеру не трогаем
-        return
-    end
-
-    if _G.Aimbot then
-        local targetPos = aimPart.Position
-        local currentCFrame = Camera.CFrame
-        local newCFrame = CFrame.new(currentCFrame.Position, targetPos)
-        -- В Stealth Mode — более плавный Lerp, чтобы движения выглядели естественно
-        local smooth = _G.StealthMode and math.clamp(_G.Smoothness * 1.5, 0.05, 0.5) or _G.Smoothness
-        Camera.CFrame = currentCFrame:Lerp(newCFrame, 1 - smooth)
+        fovCircle.Position = GetScreenCenter()
+    elseif fovFrame then
+        fovFrame.Visible = _G.ShowFOV
+        fovFrame.Size = UDim2.new(0, _G.FOV * 2, 0, _G.FOV * 2)
     end
 end)
 
--- ========== ФУНКЦИЯ ПОИСКА ЦЕЛИ ==========
--- Вынесена вперёд для использования в хуке Silent Aim
-function GetClosestPlayer()
-    local closestPlayer = nil
-    local shortestDistance = math.huge
-    local mousePos = UserInputService:GetMouseLocation()
+-- ========== ПОИСК ЦЕЛИ (с кэшем) ==========
+local cachedTarget = nil
+local lastTargetSearch = 0
 
+local function GetClosestPlayer()
+    local now = tick()
+    if now - lastTargetSearch < 0.05 then
+        return cachedTarget
+    end
+    lastTargetSearch = now
+
+    local closestPlayer, shortestDistance = nil, math.huge
+    local center = GetScreenCenter()
     for _, player in pairs(Players:GetPlayers()) do
         if player ~= LocalPlayer and player.Character then
             local part = player.Character:FindFirstChild(_G.AimPart)
             if part then
                 local pos, onScreen = Camera:WorldToViewportPoint(part.Position)
                 if onScreen then
-                    local distance = (Vector2.new(pos.X, pos.Y) - mousePos).Magnitude
+                    local distance = (Vector2.new(pos.X, pos.Y) - center).Magnitude
                     if distance < shortestDistance and distance <= _G.FOV then
-                        -- Проверка на видимость (опционально, для Stealth Mode)
-                        if _G.StealthMode then
-                            -- Простая проверка: если часть за стеной, пропускаем
-                            local ray = Ray.new(Camera.CFrame.Position, part.Position - Camera.CFrame.Position)
-                            local hit = workspace:FindPartOnRay(ray, LocalPlayer.Character)
-                            if hit and hit:IsDescendantOf(player.Character) then
-                                closestPlayer = player
-                                shortestDistance = distance
-                            end
-                        else
-                            closestPlayer = player
-                            shortestDistance = distance
-                        end
+                        closestPlayer, shortestDistance = player, distance
                     end
                 end
             end
         end
     end
+    cachedTarget = closestPlayer
     return closestPlayer
+end
+
+-- ========== AIMBOT ==========
+RunService.RenderStepped:Connect(function()
+    if not _G.Aimbot or _G.SilentAim then return end
+
+    local target = GetClosestPlayer()
+    if not target or not target.Character then return end
+    local aimPart = target.Character:FindFirstChild(_G.AimPart)
+    if not aimPart then return end
+
+    local currentCFrame = Camera.CFrame
+    local newCFrame = CFrame.new(currentCFrame.Position, aimPart.Position)
+    local smooth = _G.StealthMode and math.clamp(_G.Smoothness * 1.5, 0.05, 0.5) or _G.Smoothness
+    Camera.CFrame = currentCFrame:Lerp(newCFrame, 1 - smooth)
+end)
+
+-- ========== SILENT AIM ==========
+local function setupSilentAimHook()
+    local oldNC
+    oldNC = hookmetamethod(game, "__namecall", function(self, ...)
+        local method = getnamecallmethod()
+        if method == "FireServer" and _G.SilentAim and not checkcaller() then
+            if self:IsA("RemoteEvent") then
+                local args = {...}
+                local target = GetClosestPlayer()
+                if target and target.Character then
+                    local aimPart = target.Character:FindFirstChild(_G.AimPart)
+                    if aimPart then
+                        for i, arg in ipairs(args) do
+                            if typeof(arg) == "Vector3" then
+                                args[i] = (aimPart.Position - Camera.CFrame.Position).Unit * arg.Magnitude
+                            end
+                        end
+                        return oldNC(self, unpack(args))
+                    end
+                end
+            end
+        end
+        return oldNC(self, ...)
+    end)
 end
 
 -- ========== NOCLIP ==========
 RunService.Stepped:Connect(function()
     if _G.Noclip and LocalPlayer.Character then
         for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
-            if part:IsA("BasePart") then
+            if part:IsA("BasePart") and part.CanCollide then
                 part.CanCollide = false
             end
         end
     end
 end)
 
--- ========== SPEED / JUMP ==========
+-- ========== SPEED / JUMP (10 Гц) ==========
+local lastStatUpdate = 0
 RunService.Heartbeat:Connect(function()
+    local now = tick()
+    if now - lastStatUpdate < 0.1 then return end
+    lastStatUpdate = now
+
     if LocalPlayer.Character then
-        local humanoid = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
-        if humanoid then
-            humanoid.WalkSpeed = _G.WalkSpeed
-            humanoid.UseJumpPower = true
-            humanoid.JumpPower = _G.JumpPower
+        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then
+            if hum.WalkSpeed ~= _G.WalkSpeed then hum.WalkSpeed = _G.WalkSpeed end
+            if hum.JumpPower ~= _G.JumpPower then
+                hum.UseJumpPower = true
+                hum.JumpPower = _G.JumpPower
+            end
         end
     end
 end)
 
--- ========== ESP (УЛУЧШЕННЫЙ) ==========
--- Используем BoxHandleAdornment с проверкой на существование,
--- чтобы избежать ошибок при респавне.
-local espObjects = {}
+-- ========== ESP (лёгкая версия) ==========
+local espBoxes = {}
 
 local function RemoveESP(player)
-    if espObjects[player] then
-        for _, obj in pairs(espObjects[player]) do
-            if obj and obj.Parent then
-                obj:Destroy()
-            end
+    if espBoxes[player] then
+        if espBoxes[player].Parent then
+            espBoxes[player]:Destroy()
         end
-        espObjects[player] = nil
+        espBoxes[player] = nil
     end
 end
 
-local function CreateESP(player)
+local function CreateESPBox(player, character)
     RemoveESP(player)
     if not _G.ESP then return end
-    local character = player.Character
-    if not character then return end
     local root = character:FindFirstChild("HumanoidRootPart")
     if not root then return end
 
@@ -425,50 +351,60 @@ local function CreateESP(player)
     box.AlwaysOnTop = true
     box.ZIndex = 5
     box.Transparency = 0.5
-    box.Color3 = (player.Team == LocalPlayer.Team) and _G.ESPFriendlyColor or _G.ESPEnemyColor
+    box.Color3 = (player.Team and player.Team == LocalPlayer.Team) and _G.ESPFriendlyColor or _G.ESPEnemyColor
     box.Thickness = _G.ESPBoxThickness
     box.Parent = root
-
-    espObjects[player] = {box}
+    espBoxes[player] = box
 end
 
+local function SetupPlayerESP(player)
+    if player == LocalPlayer then return end
+
+    player.CharacterAdded:Connect(function(char)
+        task.wait(0.2)
+        CreateESPBox(player, char)
+    end)
+
+    if player.Character then
+        CreateESPBox(player, player.Character)
+    end
+end
+
+for _, player in pairs(Players:GetPlayers()) do
+    SetupPlayerESP(player)
+end
+
+Players.PlayerAdded:Connect(SetupPlayerESP)
+Players.PlayerRemoving:Connect(function(player)
+    RemoveESP(player)
+end)
+
+-- Обновляем только настройки (не пересоздаём бокс)
+local lastESPUpdate = 0
 RunService.Heartbeat:Connect(function()
+    local now = tick()
+    if now - lastESPUpdate < 0.25 then return end
+    lastESPUpdate = now
+
     if not _G.ESP then
-        for player, _ in pairs(espObjects) do
-            RemoveESP(player)
-        end
+        for _, player in pairs(Players:GetPlayers()) do RemoveESP(player) end
         return
     end
-    for _, player in pairs(Players:GetPlayers()) do
-        if player ~= LocalPlayer and player.Character then
-            CreateESP(player)
-        else
-            RemoveESP(player)
+    for player, box in pairs(espBoxes) do
+        if box and box.Parent then
+            box.Thickness = _G.ESPBoxThickness
+            box.Color3 = (player.Team and player.Team == LocalPlayer.Team) and _G.ESPFriendlyColor or _G.ESPEnemyColor
         end
     end
 end)
 
--- ========== STEALTH MODE: ДОПОЛНИТЕЛЬНЫЕ МЕРЫ ==========
--- При включении Stealth Mode отключаем ESP-обновление на кадрах,
--- где античит может сканировать (эмуляция "тишины").
-local stealthCounter = 0
-RunService.Heartbeat:Connect(function()
-    if _G.StealthMode then
-        stealthCounter = stealthCounter + 1
-        -- Каждые 60 кадров делаем паузу в обновлении ESP на 0.5 сек
-        if stealthCounter % 60 == 0 then
-            task.wait(0.5)
-        end
-    end
-end)
-
--- ========== ИНИЦИАЛИЗАЦИЯ ==========
+-- ========== СТАРТ ==========
 setupSilentAimHook()
 
 Rayfield:Notify({
-    Title = "AimHub Stealth загружен",
-    Content = "Используйте Silent Aim для обхода перехвата камеры. Stealth Mode — для дополнительной скрытности.",
+    Title = "AimHub v2 загружен",
+    Content = "FOV-круг активен, лаги устранены",
     Duration = 5
 })
 
-print("AimHub Stealth Edition loaded.")
+print("AimHub v2 loaded.")
