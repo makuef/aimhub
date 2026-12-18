@@ -1,9 +1,7 @@
 --[[
-    AimHub | Complete Custom Edition v7
+    AimHub | Complete Custom Edition v8
     Project: AimHub / File: aimhub.lua
-    Features: Aimbot, Silent Aim, ESP, Skeleton & Bullet Tracers, Anti-Flash,
-              FOV Circle (draggable), Language (RU/EN), Menu Scale, Resize,
-              Config Save/Load, Minimize, Key toggle (K)
+    New: Top reopen bar "AimHub", Menu transparency slider, 9 extra functions
 ]]
 
 local Players = game:GetService("Players")
@@ -11,6 +9,8 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
+local Lighting = game:GetService("Lighting")
 local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
@@ -40,13 +40,23 @@ _G.BulletTracers = false
 _G.BulletTracerColor = Color3.fromRGB(255, 255, 0)
 _G.AntiFlash = false
 _G.MenuScale = 1.0
+_G.MenuTransparency = 0
+
+-- Extra
+_G.InfJump = false
+_G.Fly = false
+_G.Fullbright = false
+_G.NoFog = false
+_G.CamFOV = 70
+_G.FPS = false
+_G.Watermark = false
 
 -- ========== LANGUAGE ==========
 local LANG = "RU"
 local T = {
     RU = {
         ["Combat"]="Бой", ["ESP"]="ESP", ["Stealth"]="Скрытность",
-        ["Visuals"]="Визуал", ["Settings"]="Настройки",
+        ["Visuals"]="Визуал", ["Extra"]="Дополнительно", ["Settings"]="Настройки",
         ["Aimbot"]="Аимбот", ["Silent Aim (Remote Hook)"]="Тихий аим (хук ремоута)",
         ["Smoothness"]="Плавность", ["Aim Part"]="Точка прицела",
         ["FOV Circle"]="FOV круг", ["Show FOV Circle"]="Показать FOV круг",
@@ -64,9 +74,23 @@ local T = {
         ["Bullet Tracers"]="Трейсеры пуль", ["Bullet Color"]="Цвет пуль",
         ["Anti-Flash"]="Анти-флеш", ["Anti-Flash (Blind)"]="Анти-флеш (слепота)",
         ["Language"]="Язык", ["Menu Scale"]="Масштаб меню",
+        ["Menu Transparency"]="Прозрачность меню",
         ["FOV Position"]="Позиция FOV", ["Save Config"]="Сохранить конфиг",
         ["Load Config"]="Загрузить конфиг", ["Interface"]="Интерфейс",
         ["Config"]="Конфиг",
+        ["Player Movement"]="Передвижение",
+        ["Infinite Jump"]="Бесконечный прыжок",
+        ["Fly (Space up, L-Ctrl down)"]="Полёт (Space вверх, Л-Ctrl вниз)",
+        ["World Visuals"]="Визуал мира",
+        ["Fullbright"]="Яркий свет",
+        ["No Fog"]="Без тумана",
+        ["Camera FOV"]="FOV камеры",
+        ["HUD"]="Экранные элементы",
+        ["FPS Counter"]="Счётчик FPS",
+        ["Watermark"]="Водяной знак",
+        ["Server"]="Сервер",
+        ["Rejoin Server"]="Перезайти на сервер",
+        ["Teleport to Enemy"]="Телепорт к врагу",
     },
     EN = {},
 }
@@ -93,18 +117,14 @@ local THEME = {
 
 -- ========== I18N REGISTRY ==========
 local i18nFuncs = {}
-local function registerI18n(fn)
-    table.insert(i18nFuncs, fn)
-    pcall(fn)
-end
-local function applyLanguageAll()
-    for _, fn in ipairs(i18nFuncs) do pcall(fn) end
-end
+local function registerI18n(fn) table.insert(i18nFuncs, fn); pcall(fn) end
+local function applyLanguageAll() for _, fn in ipairs(i18nFuncs) do pcall(fn) end end
 
 -- ========== UI ==========
 local UI = {}
 local activeDropdown = nil
 local windowScaleHolder = nil
+local bgTransparencyStore = {}
 
 function UI:createWindow(title)
     local gui = Instance.new("ScreenGui")
@@ -198,14 +218,12 @@ function UI:createWindow(title)
     tabList.Parent = sidebar
     local tabLayout = Instance.new("UIListLayout"); tabLayout.Padding = UDim.new(0, 4); tabLayout.SortOrder = Enum.SortOrder.LayoutOrder; tabLayout.Parent = tabList
 
-    -- Content
     local content = Instance.new("Frame")
     content.Size = UDim2.new(1, -130, 1, 0)
     content.Position = UDim2.new(0, 130, 0, 0)
     content.BackgroundTransparency = 1
     content.Parent = body
 
-    -- Resize handle
     local resizeHandle = Instance.new("TextButton")
     resizeHandle.Size = UDim2.fromOffset(20, 20)
     resizeHandle.Position = UDim2.new(1, -22, 1, -22)
@@ -216,9 +234,23 @@ function UI:createWindow(title)
     resizeHandle.Parent = main
     local rhc = Instance.new("UICorner"); rhc.CornerRadius = UDim.new(0, 5); rhc.Parent = resizeHandle
 
-    local window = {gui=gui, main=main, body=body, tabs={}, tabButtons={}, currentTab=nil, uiScale=uiScale, resizeHandle=resizeHandle}
+    -- Верхняя плашка "AimHub" — показывается когда меню закрыто
+    local reopenBar = Instance.new("TextButton")
+    reopenBar.Size = UDim2.fromOffset(140, 32)
+    reopenBar.Position = UDim2.new(0.5, -70, 0, 6)
+    reopenBar.BackgroundColor3 = THEME.accent
+    reopenBar.Text = "AimHub"
+    reopenBar.Font = Enum.Font.GothamBold
+    reopenBar.TextSize = 15
+    reopenBar.TextColor3 = THEME.text
+    reopenBar.BorderSizePixel = 0
+    reopenBar.Visible = false
+    reopenBar.Parent = gui
+    local rbc = Instance.new("UICorner"); rbc.CornerRadius = UDim.new(0, 8); rbc.Parent = reopenBar
+    local rbs = Instance.new("UIStroke"); rbs.Color = THEME.accent2; rbs.Thickness = 1; rbs.Parent = reopenBar
 
-    -- Minimize
+    local window = {gui=gui, main=main, body=body, header=header, sidebar=sidebar, tabs={}, tabButtons={}, currentTab=nil, uiScale=uiScale, resizeHandle=resizeHandle, reopenBar=reopenBar}
+
     local minimized = false
     local savedHeight = 440
     minBtn.MouseButton1Click:Connect(function()
@@ -236,10 +268,15 @@ function UI:createWindow(title)
     end)
 
     closeBtn.MouseButton1Click:Connect(function()
-        gui.Enabled = false
+        main.Visible = false
+        reopenBar.Visible = true
     end)
 
-    -- Resize logic
+    reopenBar.MouseButton1Click:Connect(function()
+        main.Visible = true
+        reopenBar.Visible = false
+    end)
+
     local resizing = false
     local MIN_W, MIN_H = 400, 320
     resizeHandle.MouseButton1Down:Connect(function() resizing = true end)
@@ -272,11 +309,11 @@ function UI:createWindow(title)
         local layout = Instance.new("UIListLayout"); layout.Padding = UDim.new(0, 6); layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Parent = page
 
         local btn = Instance.new("TextButton")
-        btn.Size = UDim2.new(1, 0, 0, 32)
+        btn.Size = UDim2.new(1, 0, 0, 30)
         btn.BackgroundColor3 = THEME.item
         btn.Text = L(name)
         btn.Font = Enum.Font.GothamMedium
-        btn.TextSize = 13
+        btn.TextSize = 12
         btn.TextColor3 = THEME.text
         btn.BorderSizePixel = 0
         btn.Parent = tabList
@@ -305,119 +342,46 @@ function UI:createWindow(title)
 end
 
 function UI.section(parent, label)
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(1, 0, 0, 24)
-    frame.BackgroundTransparency = 1
-    frame.Parent = parent
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, 0, 1, 0)
-    lbl.Position = UDim2.new(0, 4, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = L(label):upper()
-    lbl.Font = Enum.Font.GothamBold
-    lbl.TextSize = 11
-    lbl.TextColor3 = THEME.accent2
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = frame
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, 0, 0, 22); frame.BackgroundTransparency = 1; frame.Parent = parent
+    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, 0, 1, 0); lbl.Position = UDim2.new(0, 4, 0, 0); lbl.BackgroundTransparency = 1
+    lbl.Text = L(label):upper(); lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 11; lbl.TextColor3 = THEME.accent2; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = frame
     registerI18n(function() lbl.Text = L(label):upper() end)
     return frame
 end
 
 function UI.toggle(parent, label, initial, callback)
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(1, 0, 0, 32)
-    frame.BackgroundColor3 = THEME.item
-    frame.BorderSizePixel = 0
-    frame.Parent = parent
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, 0, 0, 30); frame.BackgroundColor3 = THEME.item; frame.BorderSizePixel = 0; frame.Parent = parent
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 6); fc.Parent = frame
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -70, 1, 0)
-    lbl.Position = UDim2.new(0, 12, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = L(label)
-    lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 13
-    lbl.TextColor3 = THEME.text
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = frame
+    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -70, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0); lbl.BackgroundTransparency = 1
+    lbl.Text = L(label); lbl.Font = Enum.Font.Gotham; lbl.TextSize = 12; lbl.TextColor3 = THEME.text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = frame
     registerI18n(function() lbl.Text = L(label) end)
-
-    local sw = Instance.new("Frame")
-    sw.Size = UDim2.fromOffset(42, 22)
-    sw.Position = UDim2.new(1, -54, 0.5, -11)
-    sw.BackgroundColor3 = initial and THEME.toggleOn or THEME.toggleOff
-    sw.BorderSizePixel = 0
-    sw.Parent = frame
+    local sw = Instance.new("Frame"); sw.Size = UDim2.fromOffset(40, 20); sw.Position = UDim2.new(1, -52, 0.5, -10); sw.BackgroundColor3 = initial and THEME.toggleOn or THEME.toggleOff; sw.BorderSizePixel = 0; sw.Parent = frame
     local swc = Instance.new("UICorner"); swc.CornerRadius = UDim.new(1, 0); swc.Parent = sw
-
-    local knob = Instance.new("Frame")
-    knob.Size = UDim2.fromOffset(18, 18)
-    knob.Position = UDim2.new(0, initial and 22 or 2, 0.5, -9)
-    knob.BackgroundColor3 = Color3.new(1, 1, 1)
-    knob.BorderSizePixel = 0
-    knob.Parent = sw
+    local knob = Instance.new("Frame"); knob.Size = UDim2.fromOffset(16, 16); knob.Position = UDim2.new(0, initial and 22 or 2, 0.5, -8); knob.BackgroundColor3 = Color3.new(1, 1, 1); knob.BorderSizePixel = 0; knob.Parent = sw
     local kc = Instance.new("UICorner"); kc.CornerRadius = UDim.new(1, 0); kc.Parent = knob
-
     local state = initial
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 1, 0)
-    btn.BackgroundTransparency = 1
-    btn.Text = ""
-    btn.Parent = frame
-
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, 0, 1, 0); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
     btn.MouseButton1Click:Connect(function()
         state = not state
         sw.BackgroundColor3 = state and THEME.toggleOn or THEME.toggleOff
-        knob.Position = UDim2.new(0, state and 22 or 2, 0.5, -9)
+        knob.Position = UDim2.new(0, state and 22 or 2, 0.5, -8)
         callback(state)
     end)
     return frame
 end
 
 function UI.slider(parent, label, min, max, initial, callback)
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(1, 0, 0, 48)
-    frame.BackgroundColor3 = THEME.item
-    frame.BorderSizePixel = 0
-    frame.Parent = parent
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, 0, 0, 46); frame.BackgroundColor3 = THEME.item; frame.BorderSizePixel = 0; frame.Parent = parent
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 6); fc.Parent = frame
-
     local state = {value = initial}
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -12, 0, 18)
-    lbl.Position = UDim2.new(0, 12, 0, 4)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = L(label) .. " : " .. tostring(initial)
-    lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 13
-    lbl.TextColor3 = THEME.text
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = frame
+    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -12, 0, 18); lbl.Position = UDim2.new(0, 12, 0, 4); lbl.BackgroundTransparency = 1
+    lbl.Text = L(label) .. " : " .. tostring(initial); lbl.Font = Enum.Font.Gotham; lbl.TextSize = 12; lbl.TextColor3 = THEME.text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = frame
     registerI18n(function() lbl.Text = L(label) .. " : " .. tostring(state.value) end)
-
-    local bar = Instance.new("Frame")
-    bar.Size = UDim2.new(1, -24, 0, 6)
-    bar.Position = UDim2.new(0, 12, 0, 30)
-    bar.BackgroundColor3 = Color3.fromRGB(40, 40, 58)
-    bar.BorderSizePixel = 0
-    bar.Parent = frame
+    local bar = Instance.new("Frame"); bar.Size = UDim2.new(1, -24, 0, 6); bar.Position = UDim2.new(0, 12, 0, 28); bar.BackgroundColor3 = Color3.fromRGB(40, 40, 58); bar.BorderSizePixel = 0; bar.Parent = frame
     local bc = Instance.new("UICorner"); bc.CornerRadius = UDim.new(1, 0); bc.Parent = bar
-
-    local fill = Instance.new("Frame")
-    fill.Size = UDim2.new((initial - min) / (max - min), 0, 1, 0)
-    fill.BackgroundColor3 = THEME.accent
-    fill.BorderSizePixel = 0
-    fill.Parent = bar
+    local fill = Instance.new("Frame"); fill.Size = UDim2.new((initial - min) / (max - min), 0, 1, 0); fill.BackgroundColor3 = THEME.accent; fill.BorderSizePixel = 0; fill.Parent = bar
     local flc = Instance.new("UICorner"); flc.CornerRadius = UDim.new(1, 0); flc.Parent = fill
-
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 1, 0)
-    btn.BackgroundTransparency = 1
-    btn.Text = ""
-    btn.Parent = bar
-
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, 0, 1, 0); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = bar
     local dragging = false
     local function applyRatio(ratio)
         ratio = math.clamp(ratio, 0, 1)
@@ -427,7 +391,6 @@ function UI.slider(parent, label, min, max, initial, callback)
         lbl.Text = L(label) .. " : " .. tostring(value)
         callback(value)
     end
-
     btn.MouseButton1Down:Connect(function()
         dragging = true
         local mouse = UserInputService:GetMouseLocation()
@@ -435,7 +398,6 @@ function UI.slider(parent, label, min, max, initial, callback)
     end)
     btn.MouseButton1Up:Connect(function() dragging = false end)
     btn.MouseLeave:Connect(function() dragging = false end)
-
     UserInputService.InputChanged:Connect(function(input)
         if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
             local mouse = UserInputService:GetMouseLocation()
@@ -446,15 +408,8 @@ function UI.slider(parent, label, min, max, initial, callback)
 end
 
 function UI.button(parent, label, callback)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 0, 32)
-    btn.BackgroundColor3 = THEME.accent
-    btn.Text = L(label)
-    btn.Font = Enum.Font.GothamMedium
-    btn.TextSize = 13
-    btn.TextColor3 = THEME.text
-    btn.BorderSizePixel = 0
-    btn.Parent = parent
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, 0, 0, 30); btn.BackgroundColor3 = THEME.accent
+    btn.Text = L(label); btn.Font = Enum.Font.GothamMedium; btn.TextSize = 12; btn.TextColor3 = THEME.text; btn.BorderSizePixel = 0; btn.Parent = parent
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
     registerI18n(function() btn.Text = L(label) end)
     btn.MouseButton1Click:Connect(callback)
@@ -462,77 +417,31 @@ function UI.button(parent, label, callback)
 end
 
 function UI.dropdown(parent, label, options, initial, callback)
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(1, 0, 0, 32)
-    frame.BackgroundColor3 = THEME.item
-    frame.BorderSizePixel = 0
-    frame.Parent = parent
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, 0, 0, 30); frame.BackgroundColor3 = THEME.item; frame.BorderSizePixel = 0; frame.Parent = parent
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 6); fc.Parent = frame
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -100, 1, 0)
-    lbl.Position = UDim2.new(0, 12, 0, 0)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = L(label)
-    lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 13
-    lbl.TextColor3 = THEME.text
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = frame
+    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -100, 1, 0); lbl.Position = UDim2.new(0, 12, 0, 0); lbl.BackgroundTransparency = 1
+    lbl.Text = L(label); lbl.Font = Enum.Font.Gotham; lbl.TextSize = 12; lbl.TextColor3 = THEME.text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = frame
     registerI18n(function() lbl.Text = L(label) end)
-
-    local valLbl = Instance.new("TextLabel")
-    valLbl.Size = UDim2.new(0, 80, 1, 0)
-    valLbl.Position = UDim2.new(1, -90, 0, 0)
-    valLbl.BackgroundTransparency = 1
-    valLbl.Text = initial .. " ▾"
-    valLbl.Font = Enum.Font.GothamMedium
-    valLbl.TextSize = 13
-    valLbl.TextColor3 = THEME.accent2
-    valLbl.TextXAlignment = Enum.TextXAlignment.Right
-    valLbl.Parent = frame
-
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, 0, 1, 0)
-    btn.BackgroundTransparency = 1
-    btn.Text = ""
-    btn.Parent = frame
-
+    local valLbl = Instance.new("TextLabel"); valLbl.Size = UDim2.new(0, 80, 1, 0); valLbl.Position = UDim2.new(1, -90, 0, 0); valLbl.BackgroundTransparency = 1
+    valLbl.Text = initial .. " ▾"; valLbl.Font = Enum.Font.GothamMedium; valLbl.TextSize = 12; valLbl.TextColor3 = THEME.accent2; valLbl.TextXAlignment = Enum.TextXAlignment.Right; valLbl.Parent = frame
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, 0, 1, 0); btn.BackgroundTransparency = 1; btn.Text = ""; btn.Parent = frame
     btn.MouseButton1Click:Connect(function()
-        if activeDropdown then
-            pcall(function() activeDropdown.gui:Destroy() end)
-            activeDropdown = nil
-            return
-        end
-        local listGui = Instance.new("ScreenGui")
-        listGui.DisplayOrder = 999
+        if activeDropdown then pcall(function() activeDropdown.gui:Destroy() end); activeDropdown = nil; return end
+        local listGui = Instance.new("ScreenGui"); listGui.DisplayOrder = 999
         if gethui then listGui.Parent = gethui() else listGui.Parent = CoreGui end
         local listFrame = Instance.new("Frame")
         listFrame.Size = UDim2.fromOffset(frame.AbsoluteSize.X, #options * 26 + 8)
         listFrame.Position = UDim2.fromOffset(frame.AbsolutePosition.X, frame.AbsolutePosition.Y + frame.AbsoluteSize.Y + 2)
-        listFrame.BackgroundColor3 = THEME.bg2
-        listFrame.BorderSizePixel = 0
-        listFrame.Parent = listGui
+        listFrame.BackgroundColor3 = THEME.bg2; listFrame.BorderSizePixel = 0; listFrame.Parent = listGui
         local lfc = Instance.new("UICorner"); lfc.CornerRadius = UDim.new(0, 6); lfc.Parent = listFrame
         local lstroke = Instance.new("UIStroke"); lstroke.Color = THEME.border; lstroke.Parent = listFrame
         local layout = Instance.new("UIListLayout"); layout.Padding = UDim.new(0, 2); layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Parent = listFrame
-
         for _, opt in ipairs(options) do
-            local ob = Instance.new("TextButton")
-            ob.Size = UDim2.new(1, -8, 0, 24)
-            ob.BackgroundColor3 = THEME.item
-            ob.Text = opt
-            ob.Font = Enum.Font.Gotham
-            ob.TextSize = 12
-            ob.TextColor3 = THEME.text
-            ob.BorderSizePixel = 0
-            ob.Parent = listFrame
+            local ob = Instance.new("TextButton"); ob.Size = UDim2.new(1, -8, 0, 24); ob.BackgroundColor3 = THEME.item
+            ob.Text = opt; ob.Font = Enum.Font.Gotham; ob.TextSize = 12; ob.TextColor3 = THEME.text; ob.BorderSizePixel = 0; ob.Parent = listFrame
             local obc = Instance.new("UICorner"); obc.CornerRadius = UDim.new(0, 4); obc.Parent = ob
             ob.MouseButton1Click:Connect(function()
-                valLbl.Text = opt .. " ▾"
-                callback(opt)
-                listGui:Destroy()
-                activeDropdown = nil
+                valLbl.Text = opt .. " ▾"; callback(opt); listGui:Destroy(); activeDropdown = nil
             end)
         end
         activeDropdown = {gui = listGui}
@@ -541,52 +450,18 @@ function UI.dropdown(parent, label, options, initial, callback)
 end
 
 function UI.colorpicker(parent, label, initial, callback)
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.new(1, 0, 0, 60)
-    frame.BackgroundColor3 = THEME.item
-    frame.BorderSizePixel = 0
-    frame.Parent = parent
+    local frame = Instance.new("Frame"); frame.Size = UDim2.new(1, 0, 0, 58); frame.BackgroundColor3 = THEME.item; frame.BorderSizePixel = 0; frame.Parent = parent
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 6); fc.Parent = frame
-
-    local lbl = Instance.new("TextLabel")
-    lbl.Size = UDim2.new(1, -60, 0, 20)
-    lbl.Position = UDim2.new(0, 12, 0, 4)
-    lbl.BackgroundTransparency = 1
-    lbl.Text = L(label)
-    lbl.Font = Enum.Font.Gotham
-    lbl.TextSize = 13
-    lbl.TextColor3 = THEME.text
-    lbl.TextXAlignment = Enum.TextXAlignment.Left
-    lbl.Parent = frame
+    local lbl = Instance.new("TextLabel"); lbl.Size = UDim2.new(1, -60, 0, 20); lbl.Position = UDim2.new(0, 12, 0, 4); lbl.BackgroundTransparency = 1
+    lbl.Text = L(label); lbl.Font = Enum.Font.Gotham; lbl.TextSize = 12; lbl.TextColor3 = THEME.text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Parent = frame
     registerI18n(function() lbl.Text = L(label) end)
-
-    local preview = Instance.new("Frame")
-    preview.Size = UDim2.fromOffset(44, 20)
-    preview.Position = UDim2.new(1, -56, 0, 4)
-    preview.BackgroundColor3 = initial
-    preview.BorderSizePixel = 0
-    preview.Parent = frame
+    local preview = Instance.new("Frame"); preview.Size = UDim2.fromOffset(44, 20); preview.Position = UDim2.new(1, -56, 0, 4); preview.BackgroundColor3 = initial; preview.BorderSizePixel = 0; preview.Parent = frame
     local pc = Instance.new("UICorner"); pc.CornerRadius = UDim.new(0, 4); pc.Parent = preview
-
-    local presets = {
-        Color3.fromRGB(255, 0, 0), Color3.fromRGB(0, 255, 0),
-        Color3.fromRGB(0, 128, 255), Color3.fromRGB(255, 255, 0),
-        Color3.fromRGB(255, 0, 255), Color3.fromRGB(255, 255, 255),
-        Color3.fromRGB(200, 200, 255), Color3.fromRGB(80, 220, 120),
-    }
+    local presets = {Color3.fromRGB(255,0,0), Color3.fromRGB(0,255,0), Color3.fromRGB(0,128,255), Color3.fromRGB(255,255,0), Color3.fromRGB(255,0,255), Color3.fromRGB(255,255,255), Color3.fromRGB(200,200,255), Color3.fromRGB(80,220,120)}
     for i, c in ipairs(presets) do
-        local p = Instance.new("TextButton")
-        p.Size = UDim2.fromOffset(20, 20)
-        p.Position = UDim2.new(0, 12 + (i - 1) * 24, 0, 30)
-        p.BackgroundColor3 = c
-        p.Text = ""
-        p.BorderSizePixel = 0
-        p.Parent = frame
+        local p = Instance.new("TextButton"); p.Size = UDim2.fromOffset(20, 20); p.Position = UDim2.new(0, 12 + (i - 1) * 24, 0, 30); p.BackgroundColor3 = c; p.Text = ""; p.BorderSizePixel = 0; p.Parent = frame
         local ppc = Instance.new("UICorner"); ppc.CornerRadius = UDim.new(0, 4); ppc.Parent = p
-        p.MouseButton1Click:Connect(function()
-            preview.BackgroundColor3 = c
-            callback(c)
-        end)
+        p.MouseButton1Click:Connect(function() preview.BackgroundColor3 = c; callback(c) end)
     end
     return frame
 end
@@ -643,25 +518,72 @@ UI.colorpicker(visTab, "Bullet Color", Color3.fromRGB(255, 255, 0), function(c) 
 UI.section(visTab, "Anti-Flash")
 UI.toggle(visTab, "Anti-Flash (Blind)", false, function(v) _G.AntiFlash = v end)
 
+-- ========== EXTRA (9 НОВЫХ ФУНКЦИЙ) ==========
+local extraTab = window:createTab("Extra")
+
+UI.section(extraTab, "Player Movement")
+UI.toggle(extraTab, "Infinite Jump", false, function(v) _G.InfJump = v end)
+UI.toggle(extraTab, "Fly (Space up, L-Ctrl down)", false, function(v) _G.Fly = v; ToggleFly(v) end)
+
+UI.section(extraTab, "World Visuals")
+UI.toggle(extraTab, "Fullbright", false, function(v) _G.Fullbright = v; ToggleFullbright(v) end)
+UI.toggle(extraTab, "No Fog", false, function(v) _G.NoFog = v; ToggleNoFog(v) end)
+UI.slider(extraTab, "Camera FOV", 60, 120, 70, function(v) _G.CamFOV = v end)
+
+UI.section(extraTab, "HUD")
+UI.toggle(extraTab, "FPS Counter", false, function(v) _G.FPS = v; if _G.FPSGui then _G.FPSGui.Enabled = v end end)
+UI.toggle(extraTab, "Watermark", false, function(v) _G.Watermark = v; if _G.WatermarkGui then _G.WatermarkGui.Enabled = v end end)
+
+UI.section(extraTab, "Server")
+UI.button(extraTab, "Rejoin Server", function()
+    pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, game.JobId, LocalPlayer) end)
+end)
+UI.button(extraTab, "Teleport to Enemy", function()
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= LocalPlayer and p.Character then
+            local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+            local thp = p.Character:FindFirstChild("HumanoidRootPart")
+            if hrp and thp then hrp.CFrame = thp.CFrame + Vector3.new(0, 3, 0); break end
+        end
+    end
+end)
+
 -- ========== SETTINGS ==========
 local settingsTab = window:createTab("Settings")
 UI.section(settingsTab, "Language")
-UI.dropdown(settingsTab, "Language", {"RU", "EN"}, "RU", function(v)
-    LANG = v
-    applyLanguageAll()
-end)
+UI.dropdown(settingsTab, "Language", {"RU", "EN"}, "RU", function(v) LANG = v; applyLanguageAll() end)
+
 UI.section(settingsTab, "Interface")
 UI.slider(settingsTab, "Menu Scale", 0.6, 1.4, 1.0, function(v)
     _G.MenuScale = v
     if windowScaleHolder then windowScaleHolder.Scale = v end
 end)
+UI.slider(settingsTab, "Menu Transparency", 0, 0.9, 0, function(v)
+    _G.MenuTransparency = v
+    -- Применяем прозрачность ко всем фонам
+    if not next(bgTransparencyStore) then
+        for _, obj in ipairs(window.gui:GetDescendants()) do
+            if obj:IsA("Frame") or obj:IsA("TextButton") or obj:IsA("ScrollingFrame") then
+                bgTransparencyStore[obj] = obj.BackgroundTransparency
+            end
+        end
+    end
+    for obj, initial in pairs(bgTransparencyStore) do
+        if obj and obj.Parent then
+            if initial < 1 then
+                obj.BackgroundTransparency = math.max(initial, v)
+            end
+        end
+    end
+end)
+
 UI.section(settingsTab, "FOV Position")
 UI.slider(settingsTab, "FOV Offset X", -500, 500, 0, function(v) _G.FOVOffsetX = v end)
 UI.slider(settingsTab, "FOV Offset Y", -500, 500, 0, function(v) _G.FOVOffsetY = v end)
 UI.button(settingsTab, "Reset FOV Position", function()
-    _G.FOVOffsetX = 0
-    _G.FOVOffsetY = 0
+    _G.FOVOffsetX = 0; _G.FOVOffsetY = 0
 end)
+
 UI.section(settingsTab, "Config")
 UI.button(settingsTab, "Save Config", function()
     if writefile then
@@ -670,11 +592,11 @@ UI.button(settingsTab, "Save Config", function()
             FOVColor = {_G.FOVColor.R, _G.FOVColor.G, _G.FOVColor.B},
             FOVOffsetX = _G.FOVOffsetX, FOVOffsetY = _G.FOVOffsetY,
             Smoothness = _G.Smoothness, MenuScale = _G.MenuScale,
+            MenuTransparency = _G.MenuTransparency,
             WalkSpeed = _G.WalkSpeed, JumpPower = _G.JumpPower,
+            CamFOV = _G.CamFOV,
         }
-        pcall(function()
-            writefile("aimhub_settings.json", HttpService:JSONEncode(cfg))
-        end)
+        pcall(function() writefile("aimhub_settings.json", HttpService:JSONEncode(cfg)) end)
     end
 end)
 UI.button(settingsTab, "Load Config", function()
@@ -691,6 +613,7 @@ UI.button(settingsTab, "Load Config", function()
                 if cfg.MenuScale then _G.MenuScale = cfg.MenuScale; if windowScaleHolder then windowScaleHolder.Scale = cfg.MenuScale end end
                 if cfg.WalkSpeed then _G.WalkSpeed = cfg.WalkSpeed end
                 if cfg.JumpPower then _G.JumpPower = cfg.JumpPower end
+                if cfg.CamFOV then _G.CamFOV = cfg.CamFOV end
             end
         end)
     end
@@ -900,14 +823,14 @@ end)
 -- ========== SKELETON TRACERS ==========
 local skeletonLines = {}
 local SKELETON_CONNECTIONS = {
-    {"Head", "UpperTorso"}, {"Head", "Torso"}, {"UpperTorso", "LowerTorso"}, {"Torso", "HumanoidRootPart"},
-    {"LowerTorso", "RightUpperLeg"}, {"LowerTorso", "LeftUpperLeg"},
-    {"RightUpperLeg", "RightLowerLeg"}, {"LeftUpperLeg", "LeftLowerLeg"},
-    {"RightLowerLeg", "RightFoot"}, {"LeftLowerLeg", "LeftFoot"},
-    {"UpperTorso", "RightUpperArm"}, {"UpperTorso", "LeftUpperArm"},
-    {"RightUpperArm", "RightLowerArm"}, {"LeftUpperArm", "LeftLowerArm"},
-    {"RightLowerArm", "RightHand"}, {"LeftLowerArm", "LeftHand"},
-    {"Torso", "Right Arm"}, {"Torso", "Left Arm"}, {"Torso", "Right Leg"}, {"Torso", "Left Leg"},
+    {"Head","UpperTorso"},{"Head","Torso"},{"UpperTorso","LowerTorso"},{"Torso","HumanoidRootPart"},
+    {"LowerTorso","RightUpperLeg"},{"LowerTorso","LeftUpperLeg"},
+    {"RightUpperLeg","RightLowerLeg"},{"LeftUpperLeg","LeftLowerLeg"},
+    {"RightLowerLeg","RightFoot"},{"LeftLowerLeg","LeftFoot"},
+    {"UpperTorso","RightUpperArm"},{"UpperTorso","LeftUpperArm"},
+    {"RightUpperArm","RightLowerArm"},{"LeftUpperArm","LeftLowerArm"},
+    {"RightLowerArm","RightHand"},{"LeftLowerArm","LeftHand"},
+    {"Torso","Right Arm"},{"Torso","Left Arm"},{"Torso","Right Leg"},{"Torso","Left Leg"},
 }
 local function CreateSkeleton(player)
     if skeletonLines[player] or not (Drawing and Drawing.new) then return end
@@ -1001,12 +924,15 @@ end)
 
 -- ========== ANTI-FLASH ==========
 local lastFlashScan = 0
-local function scanForFlashGuis()
-    local found = {}
+RunService.Heartbeat:Connect(function()
+    if not _G.AntiFlash then return end
+    local now = tick()
+    if now - lastFlashScan < 0.5 then return end
+    lastFlashScan = now
     for _, gui in ipairs(CoreGui:GetChildren()) do
         if gui:IsA("ScreenGui") then
             local n = gui.Name:lower()
-            if n:find("flash") or n:find("blind") or n:find("hurt") then table.insert(found, gui) end
+            if n:find("flash") or n:find("blind") or n:find("hurt") then gui.Enabled = false end
         end
     end
     local pg = LocalPlayer:FindFirstChild("PlayerGui")
@@ -1014,28 +940,162 @@ local function scanForFlashGuis()
         for _, obj in ipairs(pg:GetDescendants()) do
             if obj:IsA("ScreenGui") then
                 local n = obj.Name:lower()
-                if n:find("flash") or n:find("blind") or n:find("hurt") then table.insert(found, obj) end
+                if n:find("flash") or n:find("blind") or n:find("hurt") then obj.Enabled = false end
             end
         end
     end
-    return found
-end
-RunService.Heartbeat:Connect(function()
-    if not _G.AntiFlash then return end
-    local now = tick()
-    if now - lastFlashScan < 0.5 then return end
-    lastFlashScan = now
-    for _, gui in ipairs(scanForFlashGuis()) do
-        if gui.Enabled then gui.Enabled = false end
+end)
+
+-- ========== 9 EXTRA FUNCTIONS ==========
+
+-- 1. Infinite Jump
+local infJumpConn = nil
+UserInputService.JumpRequest:Connect(function()
+    if _G.InfJump and LocalPlayer.Character then
+        local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+        if hum then hum:ChangeState(Enum.HumanoidStateType.Jumping) end
     end
 end)
+
+-- 2. Fly
+local flyBV, flyBG, flyConn
+function ToggleFly(enabled)
+    local char = LocalPlayer.Character
+    if enabled then
+        if char then
+            local hrp = char:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                flyBV = Instance.new("BodyVelocity"); flyBV.MaxForce = Vector3.new(1e5,1e5,1e5); flyBV.Velocity = Vector3.zero; flyBV.Parent = hrp
+                flyBG = Instance.new("BodyGyro"); flyBG.MaxTorque = Vector3.new(1e5,1e5,1e5); flyBG.P = 1e4; flyBG.Parent = hrp
+            end
+        end
+        if not flyConn then
+            flyConn = RunService.RenderStepped:Connect(function()
+                if not _G.Fly then return end
+                if not LocalPlayer.Character then return end
+                local hrp = LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+                if not hrp then return end
+                if not flyBV then flyBV = Instance.new("BodyVelocity"); flyBV.MaxForce = Vector3.new(1e5,1e5,1e5); flyBV.Parent = hrp end
+                if not flyBG then flyBG = Instance.new("BodyGyro"); flyBG.MaxTorque = Vector3.new(1e5,1e5,1e5); flyBG.P = 1e4; flyBG.Parent = hrp end
+                local moveDir = Vector3.zero
+                local hum = LocalPlayer.Character:FindFirstChildOfClass("Humanoid")
+                if hum then
+                    local move = hum.MoveDirection
+                    if move.Magnitude > 0 then
+                        moveDir = Camera.CFrame.Rotation:VectorToWorldSpace(move) * 60
+                    end
+                end
+                if UserInputService:IsKeyDown(Enum.KeyCode.Space) then moveDir = moveDir + Vector3.new(0, 60, 0) end
+                if UserInputService:IsKeyDown(Enum.KeyCode.LeftControl) then moveDir = moveDir - Vector3.new(0, 60, 0) end
+                flyBV.Velocity = moveDir
+                flyBG.CFrame = Camera.CFrame
+            end)
+        end
+    else
+        if flyBV then flyBV:Destroy(); flyBV = nil end
+        if flyBG then flyBG:Destroy(); flyBG = nil end
+    end
+end
+
+-- 3. Fullbright
+local origLighting = {}
+function ToggleFullbright(enabled)
+    if enabled then
+        origLighting.Ambient = Lighting.Ambient
+        origLighting.OutdoorAmbient = Lighting.OutdoorAmbient
+        origLighting.Brightness = Lighting.Brightness
+        Lighting.Ambient = Color3.fromRGB(255, 255, 255)
+        Lighting.OutdoorAmbient = Color3.fromRGB(255, 255, 255)
+        Lighting.Brightness = 2
+    else
+        if origLighting.Ambient then Lighting.Ambient = origLighting.Ambient end
+        if origLighting.OutdoorAmbient then Lighting.OutdoorAmbient = origLighting.OutdoorAmbient end
+        if origLighting.Brightness then Lighting.Brightness = origLighting.Brightness end
+    end
+end
+
+-- 4. No Fog
+function ToggleNoFog(enabled)
+    if enabled then
+        Lighting.FogEnd = 1e6
+        Lighting.FogStart = 1e6
+    else
+        Lighting.FogEnd = 10000
+        Lighting.FogStart = 0
+    end
+end
+
+-- 5. Camera FOV (применяется каждый кадр)
+RunService.RenderStepped:Connect(function()
+    if Camera.FieldOfView ~= _G.CamFOV then
+        Camera.FieldOfView = _G.CamFOV
+    end
+end)
+
+-- 6. FPS Counter
+local fpsLabel, frameCount, fpsLastTime = nil, 0, tick()
+do
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "AimHubFPS"
+    sg.ResetOnSpawn = false
+    sg.Enabled = false
+    if gethui then sg.Parent = gethui() else sg.Parent = CoreGui end
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.fromOffset(110, 24)
+    lbl.Position = UDim2.new(0, 10, 0, 10)
+    lbl.BackgroundColor3 = THEME.bg
+    lbl.BackgroundTransparency = 0.4
+    lbl.Text = "FPS: 60"
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 14
+    lbl.TextColor3 = THEME.text
+    lbl.BorderSizePixel = 0
+    lbl.Parent = sg
+    local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = lbl
+    fpsLabel = lbl
+    _G.FPSGui = sg
+end
+RunService.RenderStepped:Connect(function()
+    frameCount = frameCount + 1
+    local now = tick()
+    if now - fpsLastTime >= 1 then
+        if fpsLabel then fpsLabel.Text = "FPS: " .. frameCount end
+        frameCount = 0
+        fpsLastTime = now
+    end
+end)
+
+-- 7. Watermark
+do
+    local sg = Instance.new("ScreenGui")
+    sg.Name = "AimHubWatermark"
+    sg.ResetOnSpawn = false
+    sg.Enabled = false
+    if gethui then sg.Parent = gethui() else sg.Parent = CoreGui end
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.fromOffset(220, 24)
+    lbl.Position = UDim2.new(0.5, -110, 0, 10)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = "AimHub · Custom UI"
+    lbl.Font = Enum.Font.GothamBold
+    lbl.TextSize = 16
+    lbl.TextColor3 = THEME.accent
+    lbl.TextStrokeTransparency = 0.5
+    lbl.TextStrokeColor3 = Color3.new(0, 0, 0)
+    lbl.Parent = sg
+    _G.WatermarkGui = sg
+end
+
+-- 8. Rejoin Server — реализовано в UI.button выше
+-- 9. Teleport to Enemy — реализовано в UI.button выше
 
 -- ========== KEY TOGGLE (K) ==========
 UserInputService.InputBegan:Connect(function(input, processed)
     if processed then return end
     if input.KeyCode == Enum.KeyCode.K then
-        window.gui.Enabled = not window.gui.Enabled
+        window.main.Visible = not window.main.Visible
+        window.reopenBar.Visible = not window.main.Visible
     end
 end)
 
-print("AimHub v7 loaded. Press K to toggle menu.")
+print("AimHub v8 loaded. Press K to toggle menu.")
