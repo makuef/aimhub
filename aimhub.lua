@@ -1,17 +1,20 @@
 --[[
-    AimHub | Custom UI Edition v6
+    AimHub | Complete Custom Edition v7
     Project: AimHub / File: aimhub.lua
-    NO Rayfield — полностью собственный интерфейс
+    Features: Aimbot, Silent Aim, ESP, Skeleton & Bullet Tracers, Anti-Flash,
+              FOV Circle (draggable), Language (RU/EN), Menu Scale, Resize,
+              Config Save/Load, Minimize, Key toggle (K)
 ]]
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
 local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
--- ========== НАСТРОЙКИ ==========
+-- ========== SETTINGS ==========
 _G.Aimbot = true
 _G.SilentAim = false
 _G.StealthMode = false
@@ -36,8 +39,43 @@ _G.SkeletonColor = Color3.fromRGB(80, 220, 120)
 _G.BulletTracers = false
 _G.BulletTracerColor = Color3.fromRGB(255, 255, 0)
 _G.AntiFlash = false
+_G.MenuScale = 1.0
 
--- ========== ТЕМА ==========
+-- ========== LANGUAGE ==========
+local LANG = "RU"
+local T = {
+    RU = {
+        ["Combat"]="Бой", ["ESP"]="ESP", ["Stealth"]="Скрытность",
+        ["Visuals"]="Визуал", ["Settings"]="Настройки",
+        ["Aimbot"]="Аимбот", ["Silent Aim (Remote Hook)"]="Тихий аим (хук ремоута)",
+        ["Smoothness"]="Плавность", ["Aim Part"]="Точка прицела",
+        ["FOV Circle"]="FOV круг", ["Show FOV Circle"]="Показать FOV круг",
+        ["FOV Radius"]="Радиус FOV", ["FOV Color"]="Цвет FOV",
+        ["FOV Thickness"]="Толщина FOV",
+        ["Enable FOV Drag (unlock mouse)"]="Тянуть FOV (разблок. мышь)",
+        ["FOV Offset X"]="Смещение FOV X", ["FOV Offset Y"]="Смещение FOV Y",
+        ["Reset FOV Position"]="Сброс FOV в центр",
+        ["Player ESP"]="ESP игроков", ["Box Thickness"]="Толщина боксов",
+        ["Enemy Color"]="Цвет врагов", ["Friendly Color"]="Цвет союзников",
+        ["Anti-Detection"]="Анти-детект", ["Stealth Mode"]="Режим скрытности",
+        ["Movement"]="Движение", ["Noclip"]="Noclip",
+        ["WalkSpeed"]="Скорость", ["JumpPower"]="Прыжок",
+        ["Skeleton Tracers"]="Скелеты", ["Skeleton Color"]="Цвет скелетов",
+        ["Bullet Tracers"]="Трейсеры пуль", ["Bullet Color"]="Цвет пуль",
+        ["Anti-Flash"]="Анти-флеш", ["Anti-Flash (Blind)"]="Анти-флеш (слепота)",
+        ["Language"]="Язык", ["Menu Scale"]="Масштаб меню",
+        ["FOV Position"]="Позиция FOV", ["Save Config"]="Сохранить конфиг",
+        ["Load Config"]="Загрузить конфиг", ["Interface"]="Интерфейс",
+        ["Config"]="Конфиг",
+    },
+    EN = {},
+}
+local function L(key)
+    if LANG == "EN" then return key end
+    return (T[LANG] and T[LANG][key]) or key
+end
+
+-- ========== THEME ==========
 local THEME = {
     bg = Color3.fromRGB(18, 18, 26),
     bg2 = Color3.fromRGB(24, 24, 34),
@@ -53,9 +91,20 @@ local THEME = {
     danger = Color3.fromRGB(200, 60, 60),
 }
 
+-- ========== I18N REGISTRY ==========
+local i18nFuncs = {}
+local function registerI18n(fn)
+    table.insert(i18nFuncs, fn)
+    pcall(fn)
+end
+local function applyLanguageAll()
+    for _, fn in ipairs(i18nFuncs) do pcall(fn) end
+end
+
 -- ========== UI ==========
 local UI = {}
 local activeDropdown = nil
+local windowScaleHolder = nil
 
 function UI:createWindow(title)
     local gui = Instance.new("ScreenGui")
@@ -63,6 +112,7 @@ function UI:createWindow(title)
     gui.ResetOnSpawn = false
     gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
     if gethui then gui.Parent = gethui() else gui.Parent = CoreGui end
+    self.gui = gui
 
     local main = Instance.new("Frame")
     main.Size = UDim2.fromOffset(560, 440)
@@ -74,6 +124,11 @@ function UI:createWindow(title)
     main.Parent = gui
     local corner = Instance.new("UICorner"); corner.CornerRadius = UDim.new(0, 12); corner.Parent = main
     local stroke = Instance.new("UIStroke"); stroke.Color = THEME.border; stroke.Thickness = 1; stroke.Parent = main
+
+    local uiScale = Instance.new("UIScale")
+    uiScale.Scale = _G.MenuScale
+    uiScale.Parent = main
+    windowScaleHolder = uiScale
 
     -- Header
     local header = Instance.new("Frame")
@@ -132,9 +187,9 @@ function UI:createWindow(title)
     sidebar.BackgroundColor3 = THEME.bg2
     sidebar.BorderSizePixel = 0
     sidebar.Parent = body
-    local sb = Instance.new("Frame"); sb.Size = UDim2.new(1, 0, 0, 12); sb.Position = UDim2.new(0, 0, 1, -12); sb.BackgroundColor3 = THEME.bg2; sb.BorderSizePixel = 0; sb.Parent = sidebar
     local sbc = Instance.new("UICorner"); sbc.CornerRadius = UDim.new(0, 12); sbc.Parent = sidebar
     local sbfix = Instance.new("Frame"); sbfix.Size = UDim2.new(0, 12, 1, 0); sbfix.Position = UDim2.new(1, -12, 0, 0); sbfix.BackgroundColor3 = THEME.bg2; sbfix.BorderSizePixel = 0; sbfix.Parent = sidebar
+    local sbfix2 = Instance.new("Frame"); sbfix2.Size = UDim2.new(1, 0, 0, 12); sbfix2.Position = UDim2.new(0, 0, 1, -12); sbfix2.BackgroundColor3 = THEME.bg2; sbfix2.BorderSizePixel = 0; sbfix2.Parent = sidebar
 
     local tabList = Instance.new("Frame")
     tabList.Size = UDim2.new(1, -10, 1, -16)
@@ -150,16 +205,56 @@ function UI:createWindow(title)
     content.BackgroundTransparency = 1
     content.Parent = body
 
-    local window = {gui=gui, main=main, body=body, header=header, sidebar=sidebar, tabList=tabList, tabLayout=tabLayout, content=content, tabs={}, tabButtons={}, currentTab=nil}
+    -- Resize handle
+    local resizeHandle = Instance.new("TextButton")
+    resizeHandle.Size = UDim2.fromOffset(20, 20)
+    resizeHandle.Position = UDim2.new(1, -22, 1, -22)
+    resizeHandle.BackgroundColor3 = THEME.accent
+    resizeHandle.Text = ""
+    resizeHandle.BorderSizePixel = 0
+    resizeHandle.AutoButtonColor = false
+    resizeHandle.Parent = main
+    local rhc = Instance.new("UICorner"); rhc.CornerRadius = UDim.new(0, 5); rhc.Parent = resizeHandle
 
+    local window = {gui=gui, main=main, body=body, tabs={}, tabButtons={}, currentTab=nil, uiScale=uiScale, resizeHandle=resizeHandle}
+
+    -- Minimize
+    local minimized = false
+    local savedHeight = 440
     minBtn.MouseButton1Click:Connect(function()
-        body.Visible = not body.Visible
-        main.Size = body.Visible and UDim2.fromOffset(560, 440) or UDim2.fromOffset(560, 40)
-        minBtn.Text = body.Visible and "–" or "+"
+        minimized = not minimized
+        body.Visible = not minimized
+        if minimized then
+            savedHeight = main.Size.Y.Offset
+            main.Size = UDim2.fromOffset(main.Size.X.Offset, 40)
+            resizeHandle.Visible = false
+        else
+            main.Size = UDim2.fromOffset(main.Size.X.Offset, savedHeight)
+            resizeHandle.Visible = true
+        end
+        minBtn.Text = minimized and "+" or "–"
     end)
 
     closeBtn.MouseButton1Click:Connect(function()
         gui.Enabled = false
+    end)
+
+    -- Resize logic
+    local resizing = false
+    local MIN_W, MIN_H = 400, 320
+    resizeHandle.MouseButton1Down:Connect(function() resizing = true end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then resizing = false end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if resizing and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local delta = input.Delta
+            local s = uiScale.Scale
+            local newW = math.max(MIN_W, main.Size.X.Offset + delta.X / s)
+            local newH = math.max(MIN_H, main.Size.Y.Offset + delta.Y / s)
+            main.Size = UDim2.fromOffset(newW, newH)
+            if not minimized then savedHeight = newH end
+        end
     end)
 
     function window:createTab(name)
@@ -179,7 +274,7 @@ function UI:createWindow(title)
         local btn = Instance.new("TextButton")
         btn.Size = UDim2.new(1, 0, 0, 32)
         btn.BackgroundColor3 = THEME.item
-        btn.Text = name
+        btn.Text = L(name)
         btn.Font = Enum.Font.GothamMedium
         btn.TextSize = 13
         btn.TextColor3 = THEME.text
@@ -189,6 +284,7 @@ function UI:createWindow(title)
 
         self.tabs[name] = page
         self.tabButtons[name] = btn
+        registerI18n(function() btn.Text = L(name) end)
 
         btn.MouseButton1Click:Connect(function()
             for n, p in pairs(self.tabs) do p.Visible = (n == name) end
@@ -217,12 +313,13 @@ function UI.section(parent, label)
     lbl.Size = UDim2.new(1, 0, 1, 0)
     lbl.Position = UDim2.new(0, 4, 0, 0)
     lbl.BackgroundTransparency = 1
-    lbl.Text = label:upper()
+    lbl.Text = L(label):upper()
     lbl.Font = Enum.Font.GothamBold
     lbl.TextSize = 11
     lbl.TextColor3 = THEME.accent2
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = frame
+    registerI18n(function() lbl.Text = L(label):upper() end)
     return frame
 end
 
@@ -238,12 +335,13 @@ function UI.toggle(parent, label, initial, callback)
     lbl.Size = UDim2.new(1, -70, 1, 0)
     lbl.Position = UDim2.new(0, 12, 0, 0)
     lbl.BackgroundTransparency = 1
-    lbl.Text = label
+    lbl.Text = L(label)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextColor3 = THEME.text
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = frame
+    registerI18n(function() lbl.Text = L(label) end)
 
     local sw = Instance.new("Frame")
     sw.Size = UDim2.fromOffset(42, 22)
@@ -285,16 +383,19 @@ function UI.slider(parent, label, min, max, initial, callback)
     frame.Parent = parent
     local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(0, 6); fc.Parent = frame
 
+    local state = {value = initial}
+
     local lbl = Instance.new("TextLabel")
     lbl.Size = UDim2.new(1, -12, 0, 18)
     lbl.Position = UDim2.new(0, 12, 0, 4)
     lbl.BackgroundTransparency = 1
-    lbl.Text = label .. " : " .. tostring(initial)
+    lbl.Text = L(label) .. " : " .. tostring(initial)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextColor3 = THEME.text
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = frame
+    registerI18n(function() lbl.Text = L(label) .. " : " .. tostring(state.value) end)
 
     local bar = Instance.new("Frame")
     bar.Size = UDim2.new(1, -24, 0, 6)
@@ -320,9 +421,10 @@ function UI.slider(parent, label, min, max, initial, callback)
     local dragging = false
     local function applyRatio(ratio)
         ratio = math.clamp(ratio, 0, 1)
-        local value = math.floor(min + (max - min) * ratio + 0.5)
+        local value = math.floor((min + (max - min) * ratio) * 100 + 0.5) / 100
         fill.Size = UDim2.new(ratio, 0, 1, 0)
-        lbl.Text = label .. " : " .. tostring(value)
+        state.value = value
+        lbl.Text = L(label) .. " : " .. tostring(value)
         callback(value)
     end
 
@@ -347,13 +449,14 @@ function UI.button(parent, label, callback)
     local btn = Instance.new("TextButton")
     btn.Size = UDim2.new(1, 0, 0, 32)
     btn.BackgroundColor3 = THEME.accent
-    btn.Text = label
+    btn.Text = L(label)
     btn.Font = Enum.Font.GothamMedium
     btn.TextSize = 13
     btn.TextColor3 = THEME.text
     btn.BorderSizePixel = 0
     btn.Parent = parent
     local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 6); c.Parent = btn
+    registerI18n(function() btn.Text = L(label) end)
     btn.MouseButton1Click:Connect(callback)
     return btn
 end
@@ -370,12 +473,13 @@ function UI.dropdown(parent, label, options, initial, callback)
     lbl.Size = UDim2.new(1, -100, 1, 0)
     lbl.Position = UDim2.new(0, 12, 0, 0)
     lbl.BackgroundTransparency = 1
-    lbl.Text = label
+    lbl.Text = L(label)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextColor3 = THEME.text
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = frame
+    registerI18n(function() lbl.Text = L(label) end)
 
     local valLbl = Instance.new("TextLabel")
     valLbl.Size = UDim2.new(0, 80, 1, 0)
@@ -400,24 +504,18 @@ function UI.dropdown(parent, label, options, initial, callback)
             activeDropdown = nil
             return
         end
-
         local listGui = Instance.new("ScreenGui")
         listGui.DisplayOrder = 999
         if gethui then listGui.Parent = gethui() else listGui.Parent = CoreGui end
-
         local listFrame = Instance.new("Frame")
         listFrame.Size = UDim2.fromOffset(frame.AbsoluteSize.X, #options * 26 + 8)
-        listFrame.Position = UDim2.fromOffset(frame.AbsolutePosition.X, frame.AbsolutePosition.Y + 34)
+        listFrame.Position = UDim2.fromOffset(frame.AbsolutePosition.X, frame.AbsolutePosition.Y + frame.AbsoluteSize.Y + 2)
         listFrame.BackgroundColor3 = THEME.bg2
         listFrame.BorderSizePixel = 0
         listFrame.Parent = listGui
         local lfc = Instance.new("UICorner"); lfc.CornerRadius = UDim.new(0, 6); lfc.Parent = listFrame
         local lstroke = Instance.new("UIStroke"); lstroke.Color = THEME.border; lstroke.Parent = listFrame
-
-        local layout = Instance.new("UIListLayout")
-        layout.Padding = UDim.new(0, 2)
-        layout.SortOrder = Enum.SortOrder.LayoutOrder
-        layout.Parent = listFrame
+        local layout = Instance.new("UIListLayout"); layout.Padding = UDim.new(0, 2); layout.SortOrder = Enum.SortOrder.LayoutOrder; layout.Parent = listFrame
 
         for _, opt in ipairs(options) do
             local ob = Instance.new("TextButton")
@@ -437,7 +535,6 @@ function UI.dropdown(parent, label, options, initial, callback)
                 activeDropdown = nil
             end)
         end
-
         activeDropdown = {gui = listGui}
     end)
     return frame
@@ -455,12 +552,13 @@ function UI.colorpicker(parent, label, initial, callback)
     lbl.Size = UDim2.new(1, -60, 0, 20)
     lbl.Position = UDim2.new(0, 12, 0, 4)
     lbl.BackgroundTransparency = 1
-    lbl.Text = label
+    lbl.Text = L(label)
     lbl.Font = Enum.Font.Gotham
     lbl.TextSize = 13
     lbl.TextColor3 = THEME.text
     lbl.TextXAlignment = Enum.TextXAlignment.Left
     lbl.Parent = frame
+    registerI18n(function() lbl.Text = L(label) end)
 
     local preview = Instance.new("Frame")
     preview.Size = UDim2.fromOffset(44, 20)
@@ -493,7 +591,7 @@ function UI.colorpicker(parent, label, initial, callback)
     return frame
 end
 
--- ========== ОКНО ==========
+-- ========== WINDOW ==========
 local window = UI:createWindow("AimHub")
 
 -- ========== COMBAT ==========
@@ -516,9 +614,6 @@ UI.toggle(combatTab, "Enable FOV Drag (unlock mouse)", false, function(v)
         pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter end)
     end
 end)
-UI.slider(combatTab, "FOV Offset X", -500, 500, 0, function(v) _G.FOVOffsetX = v end)
-UI.slider(combatTab, "FOV Offset Y", -500, 500, 0, function(v) _G.FOVOffsetY = v end)
-UI.button(combatTab, "Reset FOV Position", function() _G.FOVOffsetX = 0; _G.FOVOffsetY = 0 end)
 
 -- ========== ESP ==========
 local espTab = window:createTab("ESP")
@@ -546,85 +641,62 @@ UI.section(visTab, "Bullet Tracers")
 UI.toggle(visTab, "Bullet Tracers", false, function(v) _G.BulletTracers = v end)
 UI.colorpicker(visTab, "Bullet Color", Color3.fromRGB(255, 255, 0), function(c) _G.BulletTracerColor = c end)
 UI.section(visTab, "Anti-Flash")
-UI.toggle(visTab, "Anti-Flash (Blind)", false, function(v)
-    _G.AntiFlash = v
-    if v then
-        for _, gui in ipairs(CoreGui:GetChildren()) do
-            if gui:IsA("ScreenGui") then
-                local n = gui.Name:lower()
-                if n:find("flash") or n:find("blind") or n:find("hurt") then gui.Enabled = false end
-            end
-        end
-        local pg = LocalPlayer:FindFirstChild("PlayerGui")
-        if pg then
-            for _, obj in ipairs(pg:GetDescendants()) do
-                if obj:IsA("ScreenGui") then
-                    local n = obj.Name:lower()
-                    if n:find("flash") or n:find("blind") or n:find("hurt") then obj.Enabled = false end
-                end
-            end
-        end
-    end
+UI.toggle(visTab, "Anti-Flash (Blind)", false, function(v) _G.AntiFlash = v end)
+
+-- ========== SETTINGS ==========
+local settingsTab = window:createTab("Settings")
+UI.section(settingsTab, "Language")
+UI.dropdown(settingsTab, "Language", {"RU", "EN"}, "RU", function(v)
+    LANG = v
+    applyLanguageAll()
 end)
-
--- ========== FACE ==========
-local faceTab = window:createTab("Face")
-UI.section(faceTab, "Avatar Widget")
-UI.toggle(faceTab, "Show Face Widget", true, function(v)
-    if _G.FaceWidgetGui then _G.FaceWidgetGui.Enabled = v end
+UI.section(settingsTab, "Interface")
+UI.slider(settingsTab, "Menu Scale", 0.6, 1.4, 1.0, function(v)
+    _G.MenuScale = v
+    if windowScaleHolder then windowScaleHolder.Scale = v end
 end)
-UI.button(faceTab, "Test Kill Reaction", function()
-    if _G.TriggerFaceHappy then _G.TriggerFaceHappy() end
+UI.section(settingsTab, "FOV Position")
+UI.slider(settingsTab, "FOV Offset X", -500, 500, 0, function(v) _G.FOVOffsetX = v end)
+UI.slider(settingsTab, "FOV Offset Y", -500, 500, 0, function(v) _G.FOVOffsetY = v end)
+UI.button(settingsTab, "Reset FOV Position", function()
+    _G.FOVOffsetX = 0
+    _G.FOVOffsetY = 0
 end)
-
--- ========== FACE WIDGET ==========
-local function CreateFaceWidget()
-    local gui = Instance.new("ScreenGui")
-    gui.Name = "AimHubFaceWidget"
-    gui.ResetOnSpawn = false
-    if gethui then gui.Parent = gethui() else gui.Parent = CoreGui end
-    _G.FaceWidgetGui = gui
-
-    local frame = Instance.new("Frame")
-    frame.Size = UDim2.fromOffset(90, 90)
-    frame.Position = UDim2.new(0.85, 0, 0.15, 0)
-    frame.BackgroundColor3 = THEME.bg
-    frame.BorderSizePixel = 0
-    frame.Active = true
-    frame.Draggable = true
-    frame.Parent = gui
-    local fc = Instance.new("UICorner"); fc.CornerRadius = UDim.new(1, 0); fc.Parent = frame
-    local fstroke = Instance.new("UIStroke"); fstroke.Color = THEME.accent; fstroke.Thickness = 2; fstroke.Parent = frame
-
-    local image = Instance.new("ImageLabel")
-    image.Size = UDim2.fromScale(1, 1)
-    image.BackgroundTransparency = 1
-    image.Image = ""
-    image.ScaleType = Enum.ScaleType.Fit
-    image.Parent = frame
-    local ic = Instance.new("UICorner"); ic.CornerRadius = UDim.new(1, 0); ic.Parent = image
-
-    task.spawn(function()
-        local ok, url = pcall(function()
-            return Players:GetUserThumbnailAsync(LocalPlayer.UserId, Enum.ThumbnailType.HeadShot, Enum.ThumbnailSize.Size150x150)
+UI.section(settingsTab, "Config")
+UI.button(settingsTab, "Save Config", function()
+    if writefile then
+        local cfg = {
+            LANG = LANG, FOV = _G.FOV,
+            FOVColor = {_G.FOVColor.R, _G.FOVColor.G, _G.FOVColor.B},
+            FOVOffsetX = _G.FOVOffsetX, FOVOffsetY = _G.FOVOffsetY,
+            Smoothness = _G.Smoothness, MenuScale = _G.MenuScale,
+            WalkSpeed = _G.WalkSpeed, JumpPower = _G.JumpPower,
+        }
+        pcall(function()
+            writefile("aimhub_settings.json", HttpService:JSONEncode(cfg))
         end)
-        if ok and url then image.Image = url end
-    end)
-
-    local function HappyFace()
-        local orig = fstroke.Color
-        fstroke.Color = Color3.fromRGB(0, 255, 100)
-        fstroke.Thickness = 4
-        task.wait(0.6)
-        fstroke.Color = orig
-        fstroke.Thickness = 2
     end
-    _G.TriggerFaceHappy = HappyFace
-    return {gui = gui, frame = frame, image = image}
-end
-CreateFaceWidget()
+end)
+UI.button(settingsTab, "Load Config", function()
+    if readfile and isfile and isfile("aimhub_settings.json") then
+        pcall(function()
+            local cfg = HttpService:JSONDecode(readfile("aimhub_settings.json"))
+            if cfg then
+                if cfg.LANG then LANG = cfg.LANG; applyLanguageAll() end
+                if cfg.FOV then _G.FOV = cfg.FOV end
+                if cfg.FOVColor then _G.FOVColor = Color3.new(cfg.FOVColor[1], cfg.FOVColor[2], cfg.FOVColor[3]) end
+                if cfg.FOVOffsetX then _G.FOVOffsetX = cfg.FOVOffsetX end
+                if cfg.FOVOffsetY then _G.FOVOffsetY = cfg.FOVOffsetY end
+                if cfg.Smoothness then _G.Smoothness = cfg.Smoothness end
+                if cfg.MenuScale then _G.MenuScale = cfg.MenuScale; if windowScaleHolder then windowScaleHolder.Scale = cfg.MenuScale end end
+                if cfg.WalkSpeed then _G.WalkSpeed = cfg.WalkSpeed end
+                if cfg.JumpPower then _G.JumpPower = cfg.JumpPower end
+            end
+        end)
+    end
+end)
 
--- ========== ЛОГИКА ==========
+-- ========== FOV CIRCLE ==========
 local function GetScreenCenter()
     return Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
 end
@@ -634,7 +706,6 @@ end
 
 pcall(function() UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter end)
 
--- FOV Circle
 local fovCircle = nil
 if Drawing and Drawing.new then
     local ok, circle = pcall(function() return Drawing.new("Circle") end)
@@ -660,7 +731,7 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- FOV Drag
+-- FOV drag
 local isDraggingFOV = false
 UserInputService.InputBegan:Connect(function(input)
     if not _G.FOVDragEnabled then return end
@@ -682,7 +753,7 @@ UserInputService.InputEnded:Connect(function(input)
     if input.UserInputType == Enum.UserInputType.MouseButton1 then isDraggingFOV = false end
 end)
 
--- Target search
+-- ========== TARGET SEARCH ==========
 local cachedTarget, lastTargetSearch = nil, 0
 local function GetClosestPlayer()
     local now = tick()
@@ -708,8 +779,9 @@ local function GetClosestPlayer()
     return closestPlayer
 end
 
--- Aimbot
+-- ========== AIMBOT ==========
 RunService.RenderStepped:Connect(function()
+    if _G.FOVDragEnabled then return end
     if not _G.Aimbot or _G.SilentAim then return end
     local target = GetClosestPlayer()
     if not target or not target.Character then return end
@@ -721,7 +793,7 @@ RunService.RenderStepped:Connect(function()
     Camera.CFrame = currentCFrame:Lerp(newCFrame, 1 - smooth)
 end)
 
--- Silent Aim
+-- ========== SILENT AIM ==========
 local oldNC
 oldNC = hookmetamethod(game, "__namecall", function(self, ...)
     local method = getnamecallmethod()
@@ -745,7 +817,7 @@ oldNC = hookmetamethod(game, "__namecall", function(self, ...)
     return oldNC(self, ...)
 end)
 
--- Noclip
+-- ========== NOCLIP / SPEED / JUMP ==========
 RunService.Stepped:Connect(function()
     if _G.Noclip and LocalPlayer.Character then
         for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
@@ -754,7 +826,6 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- Speed/Jump (10 Hz)
 local lastStatUpdate = 0
 RunService.Heartbeat:Connect(function()
     local now = tick()
@@ -769,7 +840,7 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- ESP
+-- ========== ESP ==========
 local espBoxes = {}
 local function GetESPPart(character)
     for _, name in ipairs({"HumanoidRootPart", "LowerTorso", "UpperTorso", "Torso", "Head"}) do
@@ -826,7 +897,7 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- Skeleton tracers
+-- ========== SKELETON TRACERS ==========
 local skeletonLines = {}
 local SKELETON_CONNECTIONS = {
     {"Head", "UpperTorso"}, {"Head", "Torso"}, {"UpperTorso", "LowerTorso"}, {"Torso", "HumanoidRootPart"},
@@ -889,7 +960,7 @@ RunService.RenderStepped:Connect(function()
 end)
 Players.PlayerRemoving:Connect(RemoveSkeleton)
 
--- Bullet tracers
+-- ========== BULLET TRACERS ==========
 local bulletLines = {}
 local oldNCBullet
 oldNCBullet = hookmetamethod(game, "__namecall", function(self, ...)
@@ -928,7 +999,38 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- Toggle window with K
+-- ========== ANTI-FLASH ==========
+local lastFlashScan = 0
+local function scanForFlashGuis()
+    local found = {}
+    for _, gui in ipairs(CoreGui:GetChildren()) do
+        if gui:IsA("ScreenGui") then
+            local n = gui.Name:lower()
+            if n:find("flash") or n:find("blind") or n:find("hurt") then table.insert(found, gui) end
+        end
+    end
+    local pg = LocalPlayer:FindFirstChild("PlayerGui")
+    if pg then
+        for _, obj in ipairs(pg:GetDescendants()) do
+            if obj:IsA("ScreenGui") then
+                local n = obj.Name:lower()
+                if n:find("flash") or n:find("blind") or n:find("hurt") then table.insert(found, obj) end
+            end
+        end
+    end
+    return found
+end
+RunService.Heartbeat:Connect(function()
+    if not _G.AntiFlash then return end
+    local now = tick()
+    if now - lastFlashScan < 0.5 then return end
+    lastFlashScan = now
+    for _, gui in ipairs(scanForFlashGuis()) do
+        if gui.Enabled then gui.Enabled = false end
+    end
+end)
+
+-- ========== KEY TOGGLE (K) ==========
 UserInputService.InputBegan:Connect(function(input, processed)
     if processed then return end
     if input.KeyCode == Enum.KeyCode.K then
@@ -936,4 +1038,4 @@ UserInputService.InputBegan:Connect(function(input, processed)
     end
 end)
 
-print("AimHub custom UI loaded. Press K to toggle.")
+print("AimHub v7 loaded. Press K to toggle menu.")
