@@ -1,5 +1,5 @@
 --[[
-    AimHub | Stealth Edition v2 (Lag Fix + FOV Circle)
+    AimHub | Stealth Edition v3 (Aim Center + Universal ESP Fix)
     Project: AimHub / File: aimhub.lua
 ]]
 
@@ -21,7 +21,7 @@ _G.Noclip = false
 _G.WalkSpeed = 16
 _G.JumpPower = 50
 
--- ========== ЗАЩИТА (лёгкая) ==========
+-- ========== ЗАЩИТА ==========
 local OldNamecall
 OldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
     local method = getnamecallmethod()
@@ -47,7 +47,7 @@ end
 
 -- ========== ОКНО ==========
 local Window = Rayfield:CreateWindow({
-    Name = "AimHub | Stealth Edition",
+    Name = "AimHub | Stealth Edition v3",
     LoadingTitle = "Loading AimHub...",
     LoadingSubtitle = "project: AimHub / file: aimhub.lua",
     ConfigurationSaving = { Enabled = true, FolderName = "AimHub", FileName = "aimhub_config" },
@@ -168,17 +168,25 @@ StealthTab:CreateSlider({
 -- ========== СЕРВИСЫ ==========
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 local Camera = workspace.CurrentCamera
 local LocalPlayer = Players.LocalPlayer
 
+-- ========== ФУНКЦИЯ ЦЕНТРА ЭКРАНА (ИСПРАВЛЕНИЕ АИМА) ==========
+local function GetScreenCenter()
+    -- Всегда возвращает точный центр экрана, игнорируя позицию мыши
+    return Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
+end
+
+-- Принудительно блокируем курсор в центре при загрузке (для FPS-игр)
+pcall(function()
+    UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+end)
+
 -- ========== FOV CIRCLE ==========
--- Всегда рисуется в центре экрана (совпадает с прицелом в FPS-играх).
--- Если Drawing недоступен — создаём резервный вариант через ScreenGui.
 local fovCircle = nil
 if Drawing and Drawing.new then
-    local ok, circle = pcall(function()
-        return Drawing.new("Circle")
-    end)
+    local ok, circle = pcall(function() return Drawing.new("Circle") end)
     if ok and circle then
         fovCircle = circle
         fovCircle.Visible = true
@@ -191,7 +199,6 @@ if Drawing and Drawing.new then
     end
 end
 
--- Резервный FOV через ScreenGui, если Drawing не сработал
 local fovGui, fovFrame
 if not fovCircle then
     fovGui = Instance.new("ScreenGui")
@@ -201,17 +208,13 @@ if not fovCircle then
 
     fovFrame = Instance.new("ImageLabel")
     fovFrame.BackgroundTransparency = 1
-    fovFrame.Image = "rbxassetid://3570695787" -- круг
+    fovFrame.Image = "rbxassetid://3570695787"
     fovFrame.ImageColor3 = Color3.fromRGB(200, 200, 255)
     fovFrame.ImageTransparency = 0
     fovFrame.AnchorPoint = Vector2.new(0.5, 0.5)
     fovFrame.Position = UDim2.new(0.5, 0, 0.5, 0)
     fovFrame.Size = UDim2.new(0, _G.FOV * 2, 0, _G.FOV * 2)
     fovFrame.Parent = fovGui
-end
-
-local function GetScreenCenter()
-    return Vector2.new(Camera.ViewportSize.X / 2, Camera.ViewportSize.Y / 2)
 end
 
 RunService.RenderStepped:Connect(function()
@@ -225,23 +228,22 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- ========== ПОИСК ЦЕЛИ (с кэшем) ==========
+-- ========== ПОИСК ЦЕЛИ (ИСПРАВЛЕНО НА ЦЕНТР ЭКРАНА) ==========
 local cachedTarget = nil
 local lastTargetSearch = 0
 
 local function GetClosestPlayer()
     local now = tick()
-    if now - lastTargetSearch < 0.05 then
-        return cachedTarget
-    end
+    if now - lastTargetSearch < 0.05 then return cachedTarget end
     lastTargetSearch = now
 
     local closestPlayer, shortestDistance = nil, math.huge
-    local center = GetScreenCenter()
+    local center = GetScreenCenter() -- Используем точный центр
+
     for _, player in pairs(Players:GetPlayers()) do
         if player ~= LocalPlayer and player.Character then
             local part = player.Character:FindFirstChild(_G.AimPart)
-            if part then
+            if part and part:IsA("BasePart") then
                 local pos, onScreen = Camera:WorldToViewportPoint(part.Position)
                 if onScreen then
                     local distance = (Vector2.new(pos.X, pos.Y) - center).Magnitude
@@ -263,7 +265,7 @@ RunService.RenderStepped:Connect(function()
     local target = GetClosestPlayer()
     if not target or not target.Character then return end
     local aimPart = target.Character:FindFirstChild(_G.AimPart)
-    if not aimPart then return end
+    if not aimPart or not aimPart:IsA("BasePart") then return end
 
     local currentCFrame = Camera.CFrame
     local newCFrame = CFrame.new(currentCFrame.Position, aimPart.Position)
@@ -282,7 +284,7 @@ local function setupSilentAimHook()
                 local target = GetClosestPlayer()
                 if target and target.Character then
                     local aimPart = target.Character:FindFirstChild(_G.AimPart)
-                    if aimPart then
+                    if aimPart and aimPart:IsA("BasePart") then
                         for i, arg in ipairs(args) do
                             if typeof(arg) == "Vector3" then
                                 args[i] = (aimPart.Position - Camera.CFrame.Position).Unit * arg.Magnitude
@@ -297,7 +299,7 @@ local function setupSilentAimHook()
     end)
 end
 
--- ========== NOCLIP ==========
+-- ========== NOCLIP / SPEED / JUMP ==========
 RunService.Stepped:Connect(function()
     if _G.Noclip and LocalPlayer.Character then
         for _, part in pairs(LocalPlayer.Character:GetDescendants()) do
@@ -308,7 +310,6 @@ RunService.Stepped:Connect(function()
     end
 end)
 
--- ========== SPEED / JUMP (10 Гц) ==========
 local lastStatUpdate = 0
 RunService.Heartbeat:Connect(function()
     local now = tick()
@@ -327,8 +328,26 @@ RunService.Heartbeat:Connect(function()
     end
 end)
 
--- ========== ESP (лёгкая версия) ==========
+-- ========== ESP (УНИВЕРСАЛЬНАЯ ВЕРСИЯ ДЛЯ R6/R15) ==========
 local espBoxes = {}
+
+local function GetESPPart(character)
+    -- Возвращает наиболее подходящую часть для привязки ESP
+    local hrp = character:FindFirstChild("HumanoidRootPart")
+    if hrp and hrp:IsA("BasePart") then return hrp end
+
+    local lowerTorso = character:FindFirstChild("LowerTorso")
+    if lowerTorso and lowerTorso:IsA("BasePart") then return lowerTorso end
+
+    local upperTorso = character:FindFirstChild("UpperTorso")
+    if upperTorso and upperTorso:IsA("BasePart") then return upperTorso end
+
+    -- Если ничего не найдено, пробуем голову
+    local head = character:FindFirstChild("Head")
+    if head and head:IsA("BasePart") then return head end
+
+    return nil
+end
 
 local function RemoveESP(player)
     if espBoxes[player] then
@@ -342,18 +361,19 @@ end
 local function CreateESPBox(player, character)
     RemoveESP(player)
     if not _G.ESP then return end
-    local root = character:FindFirstChild("HumanoidRootPart")
-    if not root then return end
+
+    local part = GetESPPart(character)
+    if not part then return end -- Не создаём бокс, если нет подходящей части
 
     local box = Instance.new("BoxHandleAdornment")
-    box.Size = Vector3.new(4, 6, 4)
-    box.Adornee = root
-    box.AlwaysOnTop = true
-    box.ZIndex = 5
+    box.Size = Vector3.new(4, 6, 4) -- Можно адаптировать под размер части
+    box.Adornee = part
+    box.AlwaysOnTop = true -- Обязательно для видимости сквозь стены
+    box.ZIndex = 5 -- Положительное значение, чтобы избежать багов отображения
     box.Transparency = 0.5
     box.Color3 = (player.Team and player.Team == LocalPlayer.Team) and _G.ESPFriendlyColor or _G.ESPEnemyColor
     box.Thickness = _G.ESPBoxThickness
-    box.Parent = root
+    box.Parent = part
     espBoxes[player] = box
 end
 
@@ -361,7 +381,7 @@ local function SetupPlayerESP(player)
     if player == LocalPlayer then return end
 
     player.CharacterAdded:Connect(function(char)
-        task.wait(0.2)
+        task.wait(0.2) -- Небольшая задержка, чтобы персонаж полностью загрузился
         CreateESPBox(player, char)
     end)
 
@@ -379,7 +399,7 @@ Players.PlayerRemoving:Connect(function(player)
     RemoveESP(player)
 end)
 
--- Обновляем только настройки (не пересоздаём бокс)
+-- Обновление настроек ESP (цвет, толщина) без пересоздания
 local lastESPUpdate = 0
 RunService.Heartbeat:Connect(function()
     local now = tick()
@@ -402,9 +422,9 @@ end)
 setupSilentAimHook()
 
 Rayfield:Notify({
-    Title = "AimHub v2 загружен",
-    Content = "FOV-круг активен, лаги устранены",
+    Title = "AimHub v3 загружен",
+    Content = "Аим выровнен по центру. ESP теперь универсальный (R6/R15).",
     Duration = 5
 })
 
-print("AimHub v2 loaded.")
+print("AimHub v3 loaded. Aim centered, ESP universal.")
